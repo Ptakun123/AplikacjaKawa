@@ -5,11 +5,12 @@ services:
       - "5000:5000"
     environment:
       - FLASK_ENV=production
-      - DATABASE_URL=postgresql://sec_user:SuperSecretPassword!@db:5432/sec_db
+      - DATABASE_URL=postgresql+psycopg2://sec_user:SuperSecretPassword!@db:5432/sec_db
       # W produkcji JWT_SECRET_KEY należy wstrzykiwać z menedżera sekretów (np. HashiCorp Vault), a nie trzymać w plain text.
       - JWT_SECRET_KEY=Tw0jB4rdz0Sk0mpl1k0w4nyS3kr3t!@#
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     networks:
       - backend-net
     restart: unless-stopped
@@ -20,6 +21,11 @@ services:
       - POSTGRES_USER=sec_user
       - POSTGRES_PASSWORD=SuperSecretPassword!
       - POSTGRES_DB=sec_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 15
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
