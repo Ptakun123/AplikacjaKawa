@@ -164,6 +164,20 @@ fun DodajKaweButton(
     }
 }
 @Composable
+fun ImportujBmpButton(importingBmp: Boolean, onClick: () -> Unit) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    Button(
+        enabled = !importingBmp,
+        onClick = {
+            keyboardController?.hide()
+            onClick()
+        }
+    ) {
+        Text(if (importingBmp) "Wczytywanie BMP…" else "Importuj BMP")
+    }
+}
+
+@Composable
 fun ListaKawText(kawaList: List<Kawa>){
     val text: String
     if(kawaList.isEmpty()) text = "Brak Kaw w bazie"

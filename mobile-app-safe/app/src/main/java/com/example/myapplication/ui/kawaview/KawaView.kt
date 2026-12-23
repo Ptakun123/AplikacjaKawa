@@ -1,6 +1,6 @@
 package com.example.myapplication.ui.kawaview
 
-import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -12,28 +12,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.myapplication.data.BmpDecoder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 
 @Composable
 fun AddKawaView(
@@ -43,30 +35,9 @@ fun AddKawaView(
     val kawaList by viewModel.kawaList.collectAsStateWithLifecycle()
     val snackBarHostState = remember { SnackbarHostState() }
     val contentResolver = LocalContext.current.contentResolver
-    val scope = rememberCoroutineScope()
-    var bmpPreview by remember { mutableStateOf<Bitmap?>(null) }
-    var importingBmp by remember { mutableStateOf(false) }
     val bmpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            scope.launch {
-                importingBmp = true
-                val bitmap = try {
-                    withContext(Dispatchers.IO) {
-                        contentResolver.openInputStream(uri)?.use { BmpDecoder.decode(it) }
-                    }
-                } catch (_: IOException) {
-                    null
-                } catch (_: SecurityException) {
-                    null
-                } finally {
-                    importingBmp = false
-                }
-                if (bitmap == null) {
-                    snackBarHostState.showSnackbar("Nie udało się wczytać pliku BMP.")
-                } else {
-                    bmpPreview = bitmap
-                }
-            }
+            viewModel.importujBmp { contentResolver.openInputStream(uri) }
         }
     }
 
@@ -88,6 +59,18 @@ fun AddKawaView(
     Scaffold(
         snackbarHost = {SnackbarHost(hostState = snackBarHostState)}
     ) { paddingValues ->
+        val frame = viewModel.bmpFrame
+        if (frame != null && viewModel.editingBmp) {
+            BackHandler { viewModel.showBmpEditor(false) }
+            BmpEditor(
+                frame = frame,
+                busy = viewModel.bmpBusy,
+                onEdit = viewModel::editBmp,
+                onDone = { viewModel.showBmpEditor(false) },
+                modifier = Modifier.padding(paddingValues)
+            )
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -103,20 +86,22 @@ fun AddKawaView(
             GatunekTextField(value = viewModel.gatunek, onValueChange = { text -> viewModel.gatunek = text })
             OpisTextField(value = viewModel.opis, onValueChange = { text -> viewModel.opis = text })
             DodajKaweButton(onClick = {viewModel.zapiszKawe()})
-            Button(
+            ImportujBmpButton(
+                importingBmp = viewModel.bmpBusy,
                 onClick = {
                     bmpPicker.launch(arrayOf("image/bmp", "image/x-bmp", "image/x-ms-bmp"))
-                },
-                enabled = !importingBmp
-            ) {
-                Text(if (importingBmp) "Wczytywanie BMP…" else "Importuj BMP")
-            }
-            bmpPreview?.let { bitmap ->
+                }
+            )
+            frame?.let {
+                val bitmap = it.preview
                 Image(
                     bitmap = remember(bitmap) { bitmap.asImageBitmap() },
                     contentDescription = "Podgląd pliku BMP",
                     modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
                 )
+                Button(enabled = !viewModel.bmpBusy, onClick = { viewModel.showBmpEditor(true) }) {
+                    Text("Edytuj BMP")
+                }
             }
             ListaKawText(kawaList)
             GoToWypicieButton({ onNavigateToWypicie() })

@@ -6,6 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.myapplication.data.BmpDecoder
+import com.example.myapplication.data.BmpEdit
+import com.example.myapplication.data.BmpFrame
 import com.example.myapplication.data.roomdatabase.AppDatabase
 import com.example.myapplication.data.roomdatabase.Kawa
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +17,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.InputStream
 
 class KawaViewModel(private val db: AppDatabase) : ViewModel(){
     val kawaList = db.kawaDao().getAll()
@@ -24,8 +30,60 @@ class KawaViewModel(private val db: AppDatabase) : ViewModel(){
     var gatunek by mutableStateOf("")
     var opis by mutableStateOf("")
 
+    internal var bmpFrame by mutableStateOf<BmpFrame?>(null)
+        private set
+    var editingBmp by mutableStateOf(false)
+        private set
+    var bmpBusy by mutableStateOf(false)
+        private set
+
     private val eventChannel = Channel<UiEventKawa>()
     val uiEvents = eventChannel.receiveAsFlow()
+
+    fun importujBmp(openStream: () -> InputStream?) {
+        processBmp("Nie udało się wczytać pliku BMP.", Dispatchers.IO) {
+            openStream()?.use { BmpDecoder.decode(it) }
+        }
+    }
+
+    fun showBmpEditor(show: Boolean) {
+        if (!bmpBusy && bmpFrame != null) editingBmp = show
+    }
+
+    internal fun editBmp(edit: BmpEdit) {
+        val source = bmpFrame ?: return
+        processBmp("Nie udało się zmienić obrazu.", Dispatchers.Default) {
+            BmpDecoder.edit(source, edit)
+        }
+    }
+
+    private fun processBmp(
+        failure: String,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        operation: () -> BmpFrame?
+    ) {
+        if (bmpBusy) return
+        bmpBusy = true
+        viewModelScope.launch {
+            val result = try {
+                withContext(dispatcher) { operation() }
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            } finally {
+                bmpBusy = false
+            }
+            if (result == null) {
+                eventChannel.send(UiEventKawa.ShowSnackbar(failure))
+            } else {
+                bmpFrame = result
+                editingBmp = true
+            }
+        }
+    }
 
     fun zapiszKawe(){
         viewModelScope.launch(Dispatchers.IO) {

@@ -8,7 +8,12 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 
 object RetrofitClient {
-    private const val BASE_URL = "http://10.0.2.2:5000/"
+    // Physical devices need adb reverse tcp:5000 tcp:5000 after connecting over USB.
+    private val baseUrl = if (android.os.Build.HARDWARE in setOf("goldfish", "ranchu")) {
+        "http://10.0.2.2:5000/"
+    } else {
+        "http://127.0.0.1:5000/"
+    }
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
@@ -22,7 +27,7 @@ object RetrofitClient {
 
     private val retrofit: Retrofit by lazy {
         Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(baseUrl)
             .client(okHttpClient)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
