@@ -1,0 +1,20 @@
+# Gradle / IDE local configuration
+.gradle/
+.idea/
+*.iml
+local.properties
+
+# Build outputs
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node dependencies and accidental root npm files
+node_modules/
+/package.json
+/package-lock.json
+
+# OS files
+.DS_Store
+Thumbs.db

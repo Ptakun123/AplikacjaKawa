@@ -1,0 +1,8 @@
+artifacts
+decode_work
+edit_work
+tmp
+
+# Compiled fuzz harness binaries
+jni/jni_decode_harness
+jni/jni_edit_harness
